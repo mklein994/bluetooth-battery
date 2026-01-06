@@ -102,9 +102,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let name = device.get("Name").and_then(|x| x.0.as_str())?.to_string();
                 let icon = device
                     .get("Icon")
-                    .and_then(|x| x.0.as_str())?
-                    .parse()
-                    .ok()?;
+                    .and_then(|x| x.0.as_str())
+                    .map(|x| Icon::new(x, &name))?;
                 let power = v
                     .get("org.bluez.Battery1")
                     .and_then(|x| x.get("Percentage"))
@@ -129,11 +128,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
             let power: u8 = proxy.get("org.bluez.Battery1", "Percentage")?;
             let name: String = proxy.get("org.bluez.Device1", "Name")?;
-            let icon: String = proxy.get("org.bluez.Device1", "Icon")?;
+            let icon_name: String = proxy.get("org.bluez.Device1", "Icon")?;
+
+            let icon = Icon::new(&icon_name, &name);
 
             device_list.push(Device {
                 name,
-                icon: Icon(icon),
+                icon,
                 power: power.into(),
             });
         }
@@ -210,20 +211,24 @@ impl Device {
 }
 
 #[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
-struct Icon(String);
+struct Icon {
+    icon: String,
+    name: String,
+}
 
-impl std::str::FromStr for Icon {
-    type Err = ();
-
-    fn from_str(s: &str) -> Result<Self, Self::Err> {
-        Ok(Self(s.to_string()))
+impl Icon {
+    fn new(icon: &str, name: &str) -> Self {
+        Self {
+            icon: icon.to_string(),
+            name: name.to_string(),
+        }
     }
 }
 
 impl Icon {
     // https://specifications.freedesktop.org/icon-naming-spec/latest/#devices
     fn emoji(&self) -> Option<&str> {
-        match self.0.as_str() {
+        match self.icon.as_str() {
             "audio-headset" => Some("🎧 "),
             "phone" | "pda" => Some("📱 "),
             "input-keyboard" => Some("⌨️ "),
@@ -249,8 +254,14 @@ impl Icon {
         }
 
         // https://specifications.freedesktop.org/icon-naming-spec/latest/#devices
-        match self.0.as_str() {
-            "audio-headset" => Some(i3!("headphones")),
+        match self.icon.as_str() {
+            "audio-headset" => {
+                if self.name == "OnePlus Buds Pro 3" {
+                    Some(i3!("earbuds_2"))
+                } else {
+                    Some(i3!("headphones"))
+                }
+            }
             "phone" | "pda" => Some(i3!("smartphone")),
             "input-keyboard" => Some(i3!("keyboard")),
             "input-mouse" => Some(i3!("mouse")),
